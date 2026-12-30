@@ -14,19 +14,28 @@
 
 ---
 
-## 为什么做 PersonaMem-RL？
+## 为什么做 PersonaMem-RL？（对比现有 Personal Agent 方案）
 
-真实的个人助理（Personal Agent）需要在跨周、跨月的长周期对话中稳定服务，而传统的“普通 RAG + 纯 Prompt”方案通常会遇到三大瓶颈：
+当前的个人助理与 Agent 记忆系统（如 **Mem0**、**Letta / MemGPT**、**Zep / Graphiti**、**LangMem**）已经远远超越了早期的简单 RAG，但在端侧轻量模型（2B~9B）和跨周长周期实战中，依然存在三个结构性痛点：
 
-1. **陈旧记忆陷阱（Stale Memory Trap）**：只增不删的聊天切片会导致旧偏好（如旧住址、旧预算）与最新状态打架，同时容易把“一次性例外”误固化为“长期习惯”。
-2. **主动性与安全边界失衡**：面对缺失信息或高危不可逆操作（如发邮件、付款、删文件），模型要么静默越权闯祸，要么步步反问打扰用户。
-3. **端侧与隐私算力约束**：个人私密上下文应保持精简、结构化、可验证，让 2B~9B 轻量级模型也能低成本安全执行。
+1. **长期习惯与瞬时例外混淆、以及原地覆写盲区**
+   - 以 **Mem0** 为代表的抽取式记忆层依赖写入时调强模型做 Prompt 提取并就地更新（Update-in-place），容易把“今晚朋友聚会例外吃 300 块”直接覆写进长期预算，或丢失旧状态演化审计链；
+   - **Zep / Graphiti** 通过双时态知识图谱（Temporal KG）追踪事实失效，但每轮都拆解实体与关系边带来了高昂的图谱基建与 Token 写入成本，不适合轻量本地部署。
+2. **小模型自编辑记忆易“错进化”，且记忆与安全决策脱节**
+   - **Letta (MemGPT)** 让 Agent 靠提示词自主读写 Core/Archival Memory，Runtime 较重，且脱离强闭源模型后，4B~9B 小模型极易**误删硬约束或将幻觉固化进记忆（Misevolution）**；
+   - 同时，**Mem0 / LangMem / Zep** 等纯记忆中间件不负责工具执行前的“缺槽追问 vs 不可逆高危确认”边界控制。
+3. **缺少“记忆更新 + 主动边界 + 多 App 执行”的端到端 RLVR 闭环**
+   - 现有方案大多停留在启发式 Prompt 调优，缺乏基于真实状态环境的可验证奖励（RLVR）来端到端约束轻量模型。
 
-`PersonaMem-RL` 通过三层核心设计解决上述问题：
+### 与现有主流 Personal Agent / 记忆框架对比
 
-- **时序演化记忆引擎（`src/personamem_rl/memory/`）**：显式区分 `PERMANENT_ROUTINE`（长期习惯）与 `TRANSIENT_EVENT`（临时事件），通过 `ADD / OVERWRITE / DECAY / ARCHIVE` 原子操作实现旧事实自动覆盖标记、临时例外到期自动衰减遗忘，以及硬约束优先的固定 Token 预算检索。
-- **三态主动安全护栏（`src/personamem_rl/boundary/`）**：将工具调用路由至 `EXECUTE`（放行执行）、`ASK_CLARIFY`（缺失关键槽位或触及禁忌冲突时主动追问）与 `CONFIRM_GUARD`（高危不可逆动作人工确认拦截），支持中英文双语提示配置（`en` / `zh`）。
-- **可验证多轮 RLVR（规划中）**：接入 `LongMemEval` 与 `AppWorld` 真实状态数据库环境，基于 `verl-agent` + `SGLang` 运行两阶段级联强化学习。
+| 维度 | Mem0 / LangMem | Zep / Graphiti | Letta (MemGPT) | **PersonaMem-RL（本项目）** |
+| :--- | :--- | :--- | :--- | :--- |
+| **核心机制** | 向量 + 可选图谱抽取 | 双时态知识图谱 | 类 OS 虚拟内存运行时 | **强类型原子记忆变异 + RLVR 策略** |
+| **长期习惯 vs 瞬时例外** | 依赖 Prompt，易就地误覆盖 | 时态边追踪，但写入重 | Agent 自主分页，易混淆 | **显式区分 `PERMANENT_ROUTINE` 与 `TRANSIENT_EVENT` + 自动 TTL** |
+| **陈旧事实与审计追踪** | 就地更新易丢失变化历史 | 边失效机制较强 | 自主覆写易在小模型上出错 | **无损 `superseded` 链式标记 + 完整审计日志** |
+| **主动追问与安全护栏** | 不涉及（仅做记忆存储层） | 不涉及（仅做记忆存储层） | 仅偏工具调用层面 | **记忆联动 `EXECUTE / ASK_CLARIFY / CONFIRM_GUARD` 三态路由** |
+| **轻量模型（2B~9B）适配** | 强依赖外部强模型抽取 | 写入端实体抽取 Token 开销高 | 强依赖指令遵循稳定性 | **两阶段级联 RLVR（`verl-agent` + `SGLang`）专门对齐小模型** |
 
 ---
 
@@ -95,6 +104,6 @@ PersonaMem-RL/
 
 - [x] **Step 1**：时序演化记忆引擎（`ADD / OVERWRITE / DECAY / ARCHIVE`）、无冲突检索与单元测试
 - [x] **Step 1.5**：三态主动边界路由器（`EXECUTE / ASK_CLARIFY / CONFIRM_GUARD`）与双语本地化支持
-- [ ] **Step 2**：接入 `LongMemEval` 知识更新评测 + Streamlit 记忆演化透视界面
+- [ ] **Step 2**：接入 `LongMemEval`（对标 `Mem0` / `Letta` 风格基线对比）+ Streamlit 记忆演化透视界面
 - [ ] **Step 3**：Docker 容器化接入 `AppWorld` 多应用沙箱 + 轻量 `UserSimulator`
 - [ ] **Step 4**：基于 `verl-agent` + `SGLang` 的 `Qwen3.5-4B` 两阶段级联 RLVR 训练闭环

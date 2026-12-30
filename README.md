@@ -14,19 +14,28 @@
 
 ---
 
-## Why PersonaMem-RL?
+## Why PersonaMem-RL? (vs. Existing Personal Agents)
 
-Real-world Personal AI Agents operate across weeks and months rather than single turns, where naive RAG + prompt-only assistants frequently break down:
+Existing Personal Agent and agent-memory frameworks (**Mem0**, **Letta / MemGPT**, **Zep / Graphiti**, **LangMem**) have made major strides beyond naive RAG, yet real-world multi-week deployment on lightweight models still hits three structural bottlenecks:
 
-1. **The Stale Memory Trap**: Appending chat chunks causes old preferences (e.g., an outdated city or budget) to collide with updated facts, and one-off exceptions pollute long-term user profiles.
-2. **Uncalibrated Proactivity**: Agents either execute irreversible actions (`send_email`, `pay_order`, `delete_file`) without confirmation, or bother users with unnecessary questions.
-3. **Edge & Privacy Constraints**: Personal context should stay compact and verifiable so lightweight 2B–9B models can execute safely and affordably.
+1. **Routine vs. Transient Confusion & In-Place Overwrite Blind Spots**
+   - Systems like **Mem0** rely on prompt-driven LLM extraction at write time and often update facts in place—meaning one-off exceptions (e.g., *"splurge $300 for tonight's party"*) can overwrite long-term budgets, or historical audit trails are lost.
+   - **Zep / Graphiti** handle bi-temporal fact invalidation via Temporal Knowledge Graphs, but require heavy graph extraction/infrastructure overhead that is costly for edge/local 2B–9B deployment.
+2. **Small-Model Fragility in Autonomous Memory Editing & Action Boundaries**
+   - **Letta (MemGPT)** lets agents autonomously edit core/archival memory via prompting, which requires a heavy runtime and easily suffers from **Misevolution / core-memory corruption** when driven by 2B–9B models without RL alignment.
+   - Moreover, pure memory layers (**Mem0 / LangMem / Zep**) leave **proactive clarification vs. irreversible-action guarding** uncoupled from memory state.
+3. **Lack of End-to-End RLVR over Memory + Multi-App Execution**
+   - Most personal-agent memory stacks optimize extraction prompts heuristically instead of training compact models end-to-end with **verifiable rewards** across memory updates, hard user constraints, and state-backed tool execution.
 
-`PersonaMem-RL` solves these with three tightly coupled layers:
+### How PersonaMem-RL Compares
 
-- **Temporal Mutating Memory (`src/personamem_rl/memory/`)**: Separates `PERMANENT_ROUTINE` preferences from `TRANSIENT_EVENT` exceptions via atomic `ADD / OVERWRITE / DECAY / ARCHIVE` operations, automatic supersession of stale facts, TTL expiration, and hard-constraint-first token-budgeted retrieval.
-- **Three-State Proactive Boundary (`src/personamem_rl/boundary/`)**: Deterministically gates tool calls across `EXECUTE`, `ASK_CLARIFY` (missing slots or constraint conflict), and `CONFIRM_GUARD` (irreversible high-risk actions), supporting configurable locales (`en` / `zh`).
-- **Verifiable Multi-Turn RLVR (Roadmap)**: Connecting `LongMemEval` + `AppWorld` state-backed environments with two-stage cascaded RLVR (`verl-agent` + `SGLang`).
+| Capability | Mem0 / LangMem | Zep / Graphiti | Letta (MemGPT) | **PersonaMem-RL (Ours)** |
+| :--- | :--- | :--- | :--- | :--- |
+| **Core Mechanism** | Vector + optional graph extraction | Bi-temporal Knowledge Graph | OS-style virtual memory runtime | **Typed atomic mutator + RLVR policy** |
+| **Routine vs. Transient Separation** | Prompt-dependent; risk of in-place overwrite | Temporal edges, heavy ingestion | Manual paging by agent prompt | **Explicit `PERMANENT_ROUTINE` vs. `TRANSIENT_EVENT` + auto-TTL** |
+| **Stale Fact & Audit Control** | Update-in-place may lose history | Strong edge invalidation | Agent-managed, prone to drift on small LLMs | **Non-destructive `superseded` links + audit log** |
+| **Proactive Safety Boundary** | Out of scope (memory layer only) | Out of scope (memory layer only) | Tool-level only | **Coupled `EXECUTE / ASK_CLARIFY / CONFIRM_GUARD` router** |
+| **Small-Model (2B–9B) Alignment** | Relies on strong LLM APIs | High extraction token overhead | Sensitive to prompt compliance | **Two-stage Cascaded RLVR (`verl-agent` + `SGLang`)** |
 
 ---
 
@@ -95,6 +104,6 @@ PersonaMem-RL/
 
 - [x] **Step 1**: Temporal mutating memory (`ADD / OVERWRITE / DECAY / ARCHIVE`), conflict-free retrieval & unit tests
 - [x] **Step 1.5**: Three-state proactive boundary router (`EXECUTE / ASK_CLARIFY / CONFIRM_GUARD`) with bilingual support
-- [ ] **Step 2**: `LongMemEval` knowledge-update evaluator + Streamlit memory-evolution inspector UI
+- [ ] **Step 2**: `LongMemEval` evaluator (benchmarked against `Mem0`-style & `Letta`-style baselines) + Streamlit inspector UI
 - [ ] **Step 3**: `AppWorld` containerized multi-app integration + lightweight `UserSimulator`
 - [ ] **Step 4**: Two-stage Cascaded RLVR (`Qwen3.5-4B` via `verl-agent` + `SGLang`)

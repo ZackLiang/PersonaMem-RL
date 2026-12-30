@@ -14,19 +14,28 @@
 
 ---
 
-## 왜 PersonaMem-RL 인가요?
+## 왜 PersonaMem-RL 인가요? (기존 Personal Agent 프레임워크와의 비교)
 
-수주에서 수개월에 걸친 장기 대화에서 동작하는 퍼스널 AI 에이전트는 기존 단순 RAG 방식만으로는 다음과 같은 한계를 보입니다.
+기존의 퍼스널 에이전트 및 메모리 프레임워크(**Mem0**, **Letta / MemGPT**, **Zep / Graphiti**, **LangMem**)는 초기 단순 RAG를 넘어 큰 발전을 이루었지만, 2B~9B 경량 모델 기반의 수주~수개월 장기 운용에서는 여전히 다음과 같은 구조적 한계가 존재합니다.
 
-1. **오래된 기억의 함정 (Stale Memory Trap)**：대화 기록을 누적하기만 하면 과거 정보(이전 거주지, 이전 예산)와 최신 정보가 충돌하고, 일회성 예외가 장기 선호도를 오염시킵니다.
-2. **능동성과 안전 경계의 불균형**：이메일 전송·결제·삭제와 같은 비가역적 고위험 작업에서 사용자 확인 없이 실행하거나, 반대로 불필요한 되묻기를 반복합니다.
-3. **온디바이스 및 프라이버시 제약**：개인 컨텍스트는 작고 검증 가능하게 유지되어야 2B~9B 경량 모델에서도 안전하게 동작할 수 있습니다.
+1. **장기 습관과 일시적 예외의 혼동 및 덮어쓰기 맹점**
+   - **Mem0** 등은 기록 시점의 LLM 프롬프트 추출 및 제자리 갱신(Update-in-place)에 의존하므로, *"오늘 저녁 회식만 예외로 300위안"* 같은 일회성 발화가 장기 예산을 덮어쓰거나 변경 이력이 유실되기 쉽습니다.
+   - **Zep / Graphiti**는 시간 인식 지식 그래프(Temporal KG)로 모순을 무효화하지만, 모든 대화를 엔티티·관계로 분해하는 인프라 및 토큰 비용이 커서 로컬 경량 배포에 부담이 큽니다.
+2. **소형 모델에서의 자율 메모리 편집 불안정성 및 실행 경계 분리**
+   - **Letta (MemGPT)**는 에이전트가 프롬프트로 직접 Core/Archival 메모리를 수정하는 무거운 런타임 구조로, 2B~9B 모델에서는 핵심 제약을 잘못 삭제·변조하는 오진화(Misevolution) 위험이 높습니다.
+   - 또한 **Mem0 / LangMem / Zep** 등은 메모리 저장소에 집중할 뿐, 도구 실행 전 **누락 정보 되묻기 vs 비가역적 고위험 작업 차단**을 메모리 상태와 통합 제어하지 않습니다.
+3. **메모리 업데이트와 멀티앱 실행을 연결하는 RLVR 최적화 부재**
+   - 대부분 휴리스틱 프롬프트에 의존하며, 실제 환경 상태 검증을 보상으로 삼아 경량 모델을 엔드투엔드로 정렬하는 강화학습(RLVR) 폐루프가 부족합니다.
 
-`PersonaMem-RL`은 세 가지 핵심 계층으로 이를 해결합니다:
+### 기존 프레임워크와의 비교
 
-- **시간적 변이 메모리 엔진 (`src/personamem_rl/memory/`)**：장기 습관(`PERMANENT_ROUTINE`)과 일시적 이벤트(`TRANSIENT_EVENT`)를 분리하고 `ADD / OVERWRITE / DECAY / ARCHIVE` 연산, TTL 기반 자동 망각, 핵심 제약 우선 토큰 예산 검색을 제공합니다.
-- **3상태 능동 안전 라우터 (`src/personamem_rl/boundary/`)**：도구 호출을 `EXECUTE`(실행), `ASK_CLARIFY`(누락 슬롯/제약 충돌 확인), `CONFIRM_GUARD`(고위험 작업 승인 차단)로 라우팅하며 다국어 프롬프트(`en` / `zh`)를 지원합니다.
-- **검증 가능한 멀티턴 RLVR (예정)**：`LongMemEval` 및 `AppWorld` 환경과 연동해 `verl-agent` + `SGLang` 기반 2단계 캐스케이드 RLVR을 적용합니다.
+| 비교 항목 | Mem0 / LangMem | Zep / Graphiti | Letta (MemGPT) | **PersonaMem-RL (본 프로젝트)** |
+| :--- | :--- | :--- | :--- | :--- |
+| **핵심 메커니즘** | 벡터 + 선택적 그래프 추출 | 이중 시간 지식 그래프 | OS 가상 메모리 런타임 | **강타입 원자 메모리 변이 + RLVR 정책** |
+| **장기 습관 vs 일시 예외** | 프롬프트 의존, 오덮어쓰기 위험 | 시간 엣지 관리 (고비용) | 에이전트 자율 페이징 | **`PERMANENT_ROUTINE` / `TRANSIENT_EVENT` 명시 분리 + 자동 TTL** |
+| **구형 사실 무효화 및 감사** | 제자리 갱신 시 이력 유실 가능 | 강력한 엣지 무효화 | 소형 모델에서 손상 위험 | **비파괴 `superseded` 링크 + 감사 로그** |
+| **능동적 확인 및 안전 가드** | 미포함 (메모리 계층 전용) | 미포함 (메모리 계층 전용) | 도구 계층 일부만 지원 | **메모리 연동 `EXECUTE / ASK_CLARIFY / CONFIRM_GUARD` 라우터** |
+| **경량 모델(2B~9B) 적합성** | 고성능 LLM API 의존 | 추출 시 토큰 오버헤드 큼 | 지시 이행 안정성 의존 | **2단계 캐스케이드 RLVR (`verl-agent` + `SGLang`)** |
 
 ---
 
@@ -49,6 +58,6 @@ python examples/demo_memory_evolution.py --lang zh
 
 - [x] **Step 1**：시간적 변이 메모리 엔진(`ADD / OVERWRITE / DECAY / ARCHIVE`) 및 단위 테스트
 - [x] **Step 1.5**：3상태 안전 경계 라우터(`EXECUTE / ASK_CLARIFY / CONFIRM_GUARD`) 및 다국어 지원
-- [ ] **Step 2**：`LongMemEval` 평가 어댑터 + Streamlit 메모리 진화 인스펙터 UI
+- [ ] **Step 2**：`LongMemEval` 평가 (`Mem0` / `Letta` 계열 베이스라인 비교) + Streamlit 시각화 UI
 - [ ] **Step 3**：`AppWorld` Docker 멀티앱 연동 + 경량 `UserSimulator`
 - [ ] **Step 4**：`verl-agent` + `SGLang` 기반 `Qwen3.5-4B` 2단계 캐스케이드 RLVR
