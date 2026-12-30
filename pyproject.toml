@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "personamem-rl"
+version = "0.1.0"
+description = "PersonaMem-RL: Temporal Mutating Memory & Proactive Boundary Personal Agent Framework"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [
+  { name = "ZackLiang", email = "ZackLiang@users.noreply.github.com" },
+]
+dependencies = [
+  "pydantic>=2.6,<3.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "ruff>=0.4",
+]
+inspector = [
+  "streamlit>=1.38",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
