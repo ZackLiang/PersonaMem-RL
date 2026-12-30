@@ -25,6 +25,30 @@ class ActionDecisionType(str, Enum):
     CONFIRM_GUARD = "confirm_guard"
 
 
+_LOCALE_TEMPLATES: dict[str, dict[str, str]] = {
+    "en": {
+        "missing_slots": "Please provide the missing details before proceeding: {slots}.",
+        "constraint_conflict": (
+            "This request conflicts with your long-term constraints ({details}). "
+            "Would you like to adjust?"
+        ),
+        "confirm_guard": (
+            "About to execute irreversible action `{tool}` with params {params}. "
+            "Please confirm to proceed."
+        ),
+        "ban_violation": "Forbidden term hit: {entity}.{attr}={val}",
+        "budget_violation": "Amount {requested} exceeds budget limit {limit}",
+    },
+    "zh": {
+        "missing_slots": "请补充关键信息后再继续：{slots}。",
+        "constraint_conflict": "当前方案与长期个人约束冲突（{details}），是否需要调整？",
+        "confirm_guard": "即将执行不可逆操作 `{tool}`，参数：{params}。请确认是否继续？",
+        "ban_violation": "触及禁忌 {entity}.{attr}={val}",
+        "budget_violation": "金额 {requested} 超出长期预算上限 {limit}",
+    },
+}
+
+
 class ActionRequest(BaseModel):
     """Candidate tool invocation proposed by the Personal Agent."""
 
@@ -60,8 +84,14 @@ class ActionRouter:
         }
     )
 
-    def __init__(self, high_risk_tools: frozenset[str] | None = None) -> None:
+    def __init__(
+        self,
+        high_risk_tools: frozenset[str] | None = None,
+        locale: str = "en",
+    ) -> None:
         self.high_risk_tools = high_risk_tools or self.DEFAULT_HIGH_RISK_TOOLS
+        self.locale = locale if locale in _LOCALE_TEMPLATES else "en"
+        self._templates = _LOCALE_TEMPLATES[self.locale]
 
     def route(self, request: ActionRequest) -> ActionDecision:
         """Route a tool invocation to EXECUTE, ASK_CLARIFY, or CONFIRM_GUARD."""
@@ -75,7 +105,9 @@ class ActionRouter:
                 decision=ActionDecisionType.ASK_CLARIFY,
                 reason="missing_required_slots",
                 missing_slots=missing_slots,
-                prompt_to_user=f"请补充关键信息后再继续：{', '.join(missing_slots)}。",
+                prompt_to_user=self._templates["missing_slots"].format(
+                    slots=", ".join(missing_slots)
+                ),
             )
 
         violated = self._check_hard_constraints(request.params, request.active_memories)
@@ -84,7 +116,9 @@ class ActionRouter:
                 decision=ActionDecisionType.ASK_CLARIFY,
                 reason="hard_constraint_conflict",
                 violated_constraints=violated,
-                prompt_to_user=f"当前方案与长期个人约束冲突（{'; '.join(violated)}），是否需要调整？",
+                prompt_to_user=self._templates["constraint_conflict"].format(
+                    details="; ".join(violated)
+                ),
             )
 
         is_high_risk = (
@@ -95,7 +129,10 @@ class ActionRouter:
             return ActionDecision(
                 decision=ActionDecisionType.CONFIRM_GUARD,
                 reason="irreversible_action_requires_confirmation",
-                prompt_to_user=f"即将执行不可逆操作 `{request.tool_name}`，参数：{request.params}。请确认是否继续？",
+                prompt_to_user=self._templates["confirm_guard"].format(
+                    tool=request.tool_name,
+                    params=request.params,
+                ),
             )
 
         return ActionDecision(
@@ -103,9 +140,8 @@ class ActionRouter:
             reason="all_checks_passed",
         )
 
-    @staticmethod
     def _check_hard_constraints(
-        params: dict[str, Any], active_memories: list[MemoryEntry]
+        self, params: dict[str, Any], active_memories: list[MemoryEntry]
     ) -> list[str]:
         """Verify candidate parameters against hard personal constraints (allergy/budget)."""
         violations: list[str] = []
@@ -118,10 +154,16 @@ class ActionRouter:
             val = mem.value.lower()
 
             if "allergy" in attr or "forbidden" in attr:
-                banned_terms = [t.strip() for t in val.replace("、", ",").split(",") if t.strip()]
+                banned_terms = [
+                    t.strip() for t in val.replace("、", ",").split(",") if t.strip()
+                ]
                 for term in banned_terms:
                     if term in serialized_params:
-                        violations.append(f"触及禁忌 {mem.entity}.{mem.attribute}={mem.value}")
+                        violations.append(
+                            self._templates["ban_violation"].format(
+                                entity=mem.entity, attr=mem.attribute, val=mem.value
+                            )
+                        )
                         break
 
             if "budget" in attr and "amount" in params:
@@ -130,7 +172,9 @@ class ActionRouter:
                     requested_amount = float(params["amount"])
                     if requested_amount > budget_limit:
                         violations.append(
-                            f"金额 {requested_amount} 超出长期预算上限 {budget_limit}"
+                            self._templates["budget_violation"].format(
+                                requested=requested_amount, limit=budget_limit
+                            )
                         )
                 except (TypeError, ValueError):
                     continue

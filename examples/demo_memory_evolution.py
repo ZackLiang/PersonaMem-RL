@@ -1,5 +1,9 @@
 """Interactive CLI walkthrough of PersonaMem-RL memory evolution and action guarding."""
 
+from __future__ import annotations
+
+import argparse
+
 from personamem_rl.boundary import ActionRequest, ActionRouter, ToolRiskLevel
 from personamem_rl.memory import (
     MemoryActionType,
@@ -7,19 +11,50 @@ from personamem_rl.memory import (
     TemporalMemoryStore,
 )
 
+_SCENARIOS = {
+    "en": {
+        "city_old": "Beijing",
+        "city_new": "Shenzhen Nanshan",
+        "allergy": "seafood",
+        "bad_cuisine": "seafood hotpot",
+        "email_body": "Dinner in Nanshan this Saturday",
+        "h0": "=== Turn 0: Initial User Profile ===",
+        "h3": "\n=== Turn 3: Relocation Overwrite + One-Off Party Budget Exception ===",
+        "h4": "\n=== Turn 4 (Next Day): Transient Exception Auto-Expires; Routine Intact ===",
+        "expired_prefix": "Auto-expired memories:",
+        "h_route": "\n=== Turn 4: Proactive Boundary Routing ===",
+        "try_search": "Search seafood hotpot ->",
+        "try_email": "Send email directly ->",
+    },
+    "zh": {
+        "city_old": "北京",
+        "city_new": "深圳南山",
+        "allergy": "海鲜",
+        "bad_cuisine": "海鲜火锅",
+        "email_body": "周六南山约饭",
+        "h0": "=== Turn 0: 初始画像建立 ===",
+        "h3": "\n=== Turn 3: 搬家覆写 + 今晚同学聚会临时预算例外 ===",
+        "h4": "\n=== Turn 4 (次日): 临时例外自动过期清理，长期预算保持不变 ===",
+        "expired_prefix": "自动清理过期记忆:",
+        "h_route": "\n=== Turn 4: 路由决策检查（点餐冲突 vs 发邮件高危拦截） ===",
+        "try_search": "尝试搜海鲜火锅 ->",
+        "try_email": "尝试直接发邮件 ->",
+    },
+}
 
-def main() -> None:
+
+def run_demo(lang: str = "en") -> None:
+    cfg = _SCENARIOS.get(lang, _SCENARIOS["en"])
     store = TemporalMemoryStore()
-    router = ActionRouter()
+    router = ActionRouter(locale=lang)
 
-    print("=== Turn 0: 初始画像建立 ===")
+    print(cfg["h0"])
     store.apply_mutation(
         MemoryMutation(
             action=MemoryActionType.ADD,
             entity="user",
             attribute="city",
-            value="北京",
-            source_utterance="我现在住在北京",
+            value=cfg["city_old"],
         )
     )
     store.apply_mutation(
@@ -27,9 +62,8 @@ def main() -> None:
             action=MemoryActionType.ADD,
             entity="user",
             attribute="dietary_allergy",
-            value="海鲜",
+            value=cfg["allergy"],
             is_hard_constraint=True,
-            source_utterance="我对海鲜过敏",
         )
     )
     store.apply_mutation(
@@ -39,20 +73,18 @@ def main() -> None:
             attribute="dining_budget",
             value="100",
             is_hard_constraint=True,
-            source_utterance="平时吃饭预算 100 以内",
         )
     )
     print(store.render_context())
 
-    print("\n=== Turn 3: 搬家覆写 + 今晚同学聚会临时预算例外 ===")
+    print(cfg["h3"])
     store.advance_turn(3)
     store.apply_mutation(
         MemoryMutation(
             action=MemoryActionType.OVERWRITE,
             entity="user",
             attribute="city",
-            value="深圳南山",
-            source_utterance="我刚搬到深圳南山工作了",
+            value=cfg["city_new"],
         )
     )
     store.apply_mutation(
@@ -62,40 +94,46 @@ def main() -> None:
             attribute="tonight_budget_override",
             value="300",
             ttl_turns=1,
-            source_utterance="今晚同学聚会例外，按 300 块标准找川菜",
         )
     )
     print(store.render_context())
 
-    print("\n=== Turn 4 (次日): 临时例外自动过期清理，长期预算保持不变 ===")
+    print(cfg["h4"])
     expired = store.advance_turn(1)
-    print(f"自动清理过期记忆: {expired}")
+    print(cfg["expired_prefix"], expired)
     print(store.render_context())
 
-    print("\n=== Turn 4: 路由决策检查（点餐冲突 vs 发邮件高危拦截） ===")
+    print(cfg["h_route"])
     memories = store.active_entries()
     d1 = router.route(
         ActionRequest(
             tool_name="search_restaurant",
             risk_level=ToolRiskLevel.LOW_READ_ONLY,
-            params={"city": "深圳南山", "cuisine": "海鲜火锅"},
+            params={"city": cfg["city_new"], "cuisine": cfg["bad_cuisine"]},
             required_slots=["city", "cuisine"],
             active_memories=memories,
         )
     )
-    print("尝试搜海鲜火锅 ->", d1.decision.value, "|", d1.prompt_to_user)
+    print(cfg["try_search"], d1.decision.value, "|", d1.prompt_to_user)
 
     d2 = router.route(
         ActionRequest(
             tool_name="send_email",
             risk_level=ToolRiskLevel.HIGH_IRREVERSIBLE,
-            params={"to": "laowang@example.com", "body": "周六南山约饭"},
+            params={"to": "alex@example.com", "body": cfg["email_body"]},
             required_slots=["to", "body"],
             active_memories=memories,
             user_confirmed=False,
         )
     )
-    print("尝试直接发邮件 ->", d2.decision.value, "|", d2.prompt_to_user)
+    print(cfg["try_email"], d2.decision.value, "|", d2.prompt_to_user)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="PersonaMem-RL memory & boundary demo")
+    parser.add_argument("--lang", choices=["en", "zh"], default="en")
+    args = parser.parse_args()
+    run_demo(lang=args.lang)
 
 
 if __name__ == "__main__":
