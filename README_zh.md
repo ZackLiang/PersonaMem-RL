@@ -81,6 +81,11 @@ python examples/demo_memory_evolution.py --lang en
 # 5. 启动左右对照版 Streamlit 实时记忆透视台
 pip install -e ".[inspector]"
 streamlit run app/inspector.py
+
+# 6. 运行自动化对比评测（内置冲突集或 LongMemEval）
+python scripts/run_longmemeval.py --builtin --offline
+# 使用 Gemini API 跑 LongMemEval（需设置 GEMINI_API_KEY）：
+# python scripts/run_longmemeval.py --download oracle --limit 30 --provider gemini --judge
 ```
 
 ---
@@ -94,8 +99,11 @@ PersonaMem-RL/
 ├── src/personamem_rl/
 │   ├── memory/            # 记忆数据结构、时序覆写器与无冲突检索器
 │   ├── boundary/          # 三态主动追问与高危操作拦截护栏
-│   └── llm/               # 兼容 Gemini/DeepSeek/Qwen 的抽取器与基线对照
-├── tests/                 # 覆盖记忆覆写、LLM 解析、TTL 衰减与三态路由的单元测试
+│   ├── llm/               # 兼容 Gemini/DeepSeek/Qwen 的抽取器与基线对照
+│   ├── baselines/         # Mem0 风格与 Letta 风格对照适配器
+│   └── eval/              # LongMemEval 加载器、内置冲突集与自动化打分器
+├── scripts/               # 批量评测脚本（`run_longmemeval.py`）
+├── tests/                 # 覆盖记忆覆写、LLM 解析、基线评测与三态路由的单元测试
 ├── examples/              # 支持 --lang en / zh 的交互式命令行演示
 ├── LICENSE
 ├── pyproject.toml
@@ -112,6 +120,7 @@ PersonaMem-RL/
 - [x] **Step 1**：时序演化记忆引擎（`ADD / OVERWRITE / DECAY / ARCHIVE`）、无冲突检索与单元测试
 - [x] **Step 1.5**：三态主动边界路由器（`EXECUTE / ASK_CLARIFY / CONFIRM_GUARD`）与双语本地化支持
 - [x] **Step 2a**：兼容 Gemini/OpenAI 的自动记忆抽取器 + 左右对照版 Streamlit 实时透视界面
-- [ ] **Step 2b**：接入 `LongMemEval`（对标 `Mem0` / `Letta` 风格基线对比）批量评测脚本
+- [x] **Step 2b**：接入 `LongMemEval` 与 `Mem0` / `Letta` 风格基线对照评测脚本（`scripts/run_longmemeval.py`）
+- [ ] **Step 3**：云端/Docker 接入 `AppWorld` 多应用沙箱 + 轻量 `UserSimulator`
 - [ ] **Step 3**：Docker 容器化接入 `AppWorld` 多应用沙箱 + 轻量 `UserSimulator`
 - [ ] **Step 4**：基于 `verl-agent` + `SGLang` 的 `Qwen3.5-4B` 两阶段级联 RLVR 训练闭环

@@ -39,6 +39,7 @@ class MemoryEntry(BaseModel):
     superseded_by: Optional[str] = None
     archived: bool = False
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    timestamp: str = ""
     source_utterance: str = ""
 
     def is_expired(self, current_turn: int) -> bool:
@@ -68,4 +69,5 @@ class MemoryMutation(BaseModel):
     is_hard_constraint: bool = False
     ttl_turns: Optional[int] = Field(default=None, ge=1)
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    timestamp: str = ""
     source_utterance: str = ""

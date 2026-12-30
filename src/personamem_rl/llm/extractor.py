@@ -153,7 +153,12 @@ class PersonaAgentEngine:
         self.llm_client = llm_client
         self.raw_history: list[dict[str, str]] = []
 
-    def step(self, user_message: str, advance_turns: int = 0) -> TurnTrace:
+    def step(
+        self,
+        user_message: str,
+        advance_turns: int = 0,
+        session_date: str = "",
+    ) -> TurnTrace:
         """Process a user turn and return a complete traceable outcome."""
         if advance_turns > 0:
             self.store.advance_turn(advance_turns)
@@ -167,7 +172,7 @@ class PersonaAgentEngine:
                 {
                     "role": "user",
                     "content": (
-                        f"ACTIVE MEMORIES (turn={self.store.current_turn}):\n"
+                        f"ACTIVE MEMORIES (turn={self.store.current_turn}, date={session_date or 'unknown'}):\n"
                         f"{memory_block}\n\n"
                         f"USER MESSAGE:\n{user_message}"
                     ),
@@ -181,6 +186,8 @@ class PersonaAgentEngine:
         applied_ids: list[str] = []
         for mut in parsed.mutations:
             mut.source_utterance = user_message
+            if session_date and not mut.timestamp:
+                mut.timestamp = session_date
             entry = self.store.apply_mutation(mut)
             if entry is not None:
                 applied_ids.append(entry.id)
@@ -240,7 +247,8 @@ class PersonaAgentEngine:
         if any(k in text for k in ("搬到", "搬去", "后厂村", "换去")) or "moved to" in lower:
             city_val = "北京" if ("北京" in text or "后厂村" in text) else "深圳南山"
             if "moved to" in lower:
-                city_val = text.split("moved to")[-1].strip(" .!")
+                tail = text.split("moved to")[-1].strip(" .!")
+                city_val = tail.split(" and ")[0].split(",")[0].strip()
             mutations.append(
                 MemoryMutation(
                     action=MemoryActionType.OVERWRITE,

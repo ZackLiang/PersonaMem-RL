@@ -81,6 +81,11 @@ python examples/demo_memory_evolution.py --lang zh
 # 5. Launch the interactive side-by-side Streamlit Inspector UI
 pip install -e ".[inspector]"
 streamlit run app/inspector.py
+
+# 6. Run automated baseline comparison (built-in conflict suite or LongMemEval)
+python scripts/run_longmemeval.py --builtin --offline
+# With Gemini API on LongMemEval:
+# python scripts/run_longmemeval.py --download oracle --limit 30 --provider gemini --judge
 ```
 
 ---
@@ -94,8 +99,11 @@ PersonaMem-RL/
 ├── src/personamem_rl/
 │   ├── memory/            # Schema, temporal mutator & conflict-free retriever
 │   ├── boundary/          # Three-state proactive clarification & safety router
-│   └── llm/               # OpenAI/Gemini-compatible client, extractor & baseline
-├── tests/                 # Unit tests for memory evolution, extractor & boundary gating
+│   ├── llm/               # OpenAI/Gemini-compatible client, extractor & baseline
+│   ├── baselines/         # Mem0-style & Letta-style memory adapters
+│   └── eval/              # LongMemEval loader, built-in conflict suite & scorer
+├── scripts/               # Evaluation CLI runners (`run_longmemeval.py`)
+├── tests/                 # Unit tests for memory evolution, extractor, baselines & eval
 ├── examples/              # Bilingual CLI walkthrough (--lang en / zh)
 ├── LICENSE
 ├── pyproject.toml
@@ -112,6 +120,7 @@ PersonaMem-RL/
 - [x] **Step 1**: Temporal mutating memory (`ADD / OVERWRITE / DECAY / ARCHIVE`), conflict-free retrieval & unit tests
 - [x] **Step 1.5**: Three-state proactive boundary router (`EXECUTE / ASK_CLARIFY / CONFIRM_GUARD`) with bilingual support
 - [x] **Step 2a**: OpenAI/Gemini-compatible memory extractor + side-by-side Streamlit inspector UI
-- [ ] **Step 2b**: `LongMemEval` evaluator (benchmarked against `Mem0`-style & `Letta`-style baselines)
+- [x] **Step 2b**: `LongMemEval` evaluator + `Mem0`-style & `Letta`-style baseline adapters (`scripts/run_longmemeval.py`)
+- [ ] **Step 3**: `AppWorld` containerized multi-app integration + lightweight `UserSimulator`
 - [ ] **Step 3**: `AppWorld` containerized multi-app integration + lightweight `UserSimulator`
 - [ ] **Step 4**: Two-stage Cascaded RLVR (`Qwen3.5-4B` via `verl-agent` + `SGLang`)

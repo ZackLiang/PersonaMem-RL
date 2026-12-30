@@ -54,6 +54,9 @@ python examples/demo_memory_evolution.py --lang zh
 # Launch side-by-side Streamlit Inspector UI
 pip install -e ".[inspector]"
 streamlit run app/inspector.py
+
+# Run baseline comparison benchmark (built-in suite or LongMemEval)
+python scripts/run_longmemeval.py --builtin --offline
 ```
 
 ---
@@ -63,6 +66,7 @@ streamlit run app/inspector.py
 - [x] **Step 1**：시간적 변이 메모리 엔진(`ADD / OVERWRITE / DECAY / ARCHIVE`) 및 단위 테스트
 - [x] **Step 1.5**：3상태 안전 경계 라우터(`EXECUTE / ASK_CLARIFY / CONFIRM_GUARD`) 및 다국어 지원
 - [x] **Step 2a**：Gemini/OpenAI 호환 메모리 추출기 + Streamlit 실시간 비교 인스펙터 UI
-- [ ] **Step 2b**：`LongMemEval` 평가 (`Mem0` / `Letta` 계열 베이스라인 비교)
+- [x] **Step 2b**：`LongMemEval` 평가기 + `Mem0` / `Letta` 계열 베이스라인 비교 러너 (`scripts/run_longmemeval.py`)
+- [ ] **Step 3**：`AppWorld` Docker 멀티앱 연동 + 경량 `UserSimulator`
 - [ ] **Step 3**：`AppWorld` Docker 멀티앱 연동 + 경량 `UserSimulator`
 - [ ] **Step 4**：`verl-agent` + `SGLang` 기반 `Qwen3.5-4B` 2단계 캐스케이드 RLVR

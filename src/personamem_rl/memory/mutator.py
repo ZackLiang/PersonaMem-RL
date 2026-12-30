@@ -18,11 +18,26 @@ def _estimate_tokens(text: str) -> int:
     return max(1, (len(text) + 1) // 2)
 
 
+_BILINGUAL_CONCEPTS: dict[str, set[str]] = {
+    "city": {"城市", "住", "搬"},
+    "城市": {"city", "live", "moved"},
+    "budget": {"预算", "钱", "块", "元"},
+    "预算": {"budget"},
+    "allergy": {"过敏", "忌口", "不吃"},
+    "过敏": {"allergy", "dietary"},
+}
+
+
 def _tokenize_for_match(text: str) -> set[str]:
-    """Extract lowercase alphanumeric words and individual CJK characters."""
-    ascii_tokens = set(re.findall(r"[a-z0-9_]+", text.lower()))
+    """Extract lowercase alphanumeric words, CJK characters, and bilingual bridges."""
+    lower = text.lower()
+    ascii_tokens = set(re.findall(r"[a-z0-9]+", lower))
     cjk_chars = set(re.findall(r"[\u4e00-\u9fff]", text))
-    return ascii_tokens | cjk_chars
+    expanded = ascii_tokens | cjk_chars
+    for key, synonyms in _BILINGUAL_CONCEPTS.items():
+        if key in lower:
+            expanded |= synonyms | {key}
+    return expanded
 
 
 class TemporalMemoryStore:
@@ -105,6 +120,7 @@ class TemporalMemoryStore:
             updated_turn=self.current_turn,
             ttl_turns=ttl_turns,
             confidence=mutation.confidence,
+            timestamp=mutation.timestamp,
             source_utterance=mutation.source_utterance,
         )
         self._entries[new_id] = entry
@@ -227,7 +243,8 @@ class TemporalMemoryStore:
     @staticmethod
     def _format_entry(entry: MemoryEntry) -> str:
         tag = "HARD_CONSTRAINT" if entry.is_hard_constraint else entry.validity.value.upper()
-        return f"[{entry.id} | {tag}] {entry.entity}.{entry.attribute} = {entry.value}"
+        ts = f" @ {entry.timestamp}" if entry.timestamp else ""
+        return f"[{entry.id} | {tag}{ts}] {entry.entity}.{entry.attribute} = {entry.value}"
 
     def render_context(
         self,
