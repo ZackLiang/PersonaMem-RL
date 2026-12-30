@@ -77,6 +77,10 @@ pytest -v
 # 4. Run the interactive multi-turn memory & safety demo (English or Chinese)
 python examples/demo_memory_evolution.py --lang en
 python examples/demo_memory_evolution.py --lang zh
+
+# 5. Launch the interactive side-by-side Streamlit Inspector UI
+pip install -e ".[inspector]"
+streamlit run app/inspector.py
 ```
 
 ---
@@ -85,10 +89,13 @@ python examples/demo_memory_evolution.py --lang zh
 
 ```text
 PersonaMem-RL/
+├── app/
+│   └── inspector.py       # Interactive side-by-side Streamlit inspector UI
 ├── src/personamem_rl/
 │   ├── memory/            # Schema, temporal mutator & conflict-free retriever
-│   └── boundary/          # Three-state proactive clarification & safety router
-├── tests/                 # Unit tests for memory evolution, TTL decay & boundary gating
+│   ├── boundary/          # Three-state proactive clarification & safety router
+│   └── llm/               # OpenAI/Gemini-compatible client, extractor & baseline
+├── tests/                 # Unit tests for memory evolution, extractor & boundary gating
 ├── examples/              # Bilingual CLI walkthrough (--lang en / zh)
 ├── LICENSE
 ├── pyproject.toml
@@ -104,6 +111,7 @@ PersonaMem-RL/
 
 - [x] **Step 1**: Temporal mutating memory (`ADD / OVERWRITE / DECAY / ARCHIVE`), conflict-free retrieval & unit tests
 - [x] **Step 1.5**: Three-state proactive boundary router (`EXECUTE / ASK_CLARIFY / CONFIRM_GUARD`) with bilingual support
-- [ ] **Step 2**: `LongMemEval` evaluator (benchmarked against `Mem0`-style & `Letta`-style baselines) + Streamlit inspector UI
+- [x] **Step 2a**: OpenAI/Gemini-compatible memory extractor + side-by-side Streamlit inspector UI
+- [ ] **Step 2b**: `LongMemEval` evaluator (benchmarked against `Mem0`-style & `Letta`-style baselines)
 - [ ] **Step 3**: `AppWorld` containerized multi-app integration + lightweight `UserSimulator`
 - [ ] **Step 4**: Two-stage Cascaded RLVR (`Qwen3.5-4B` via `verl-agent` + `SGLang`)

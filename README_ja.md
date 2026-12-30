@@ -50,6 +50,10 @@ pytest -v
 
 python examples/demo_memory_evolution.py --lang en
 python examples/demo_memory_evolution.py --lang zh
+
+# Launch side-by-side Streamlit Inspector UI
+pip install -e ".[inspector]"
+streamlit run app/inspector.py
 ```
 
 ---
@@ -58,6 +62,7 @@ python examples/demo_memory_evolution.py --lang zh
 
 - [x] **Step 1**：時間的記憶更新エンジン（`ADD / OVERWRITE / DECAY / ARCHIVE`）と単体テスト
 - [x] **Step 1.5**：3状態境界ルーター（`EXECUTE / ASK_CLARIFY / CONFIRM_GUARD`）と多言語対応
-- [ ] **Step 2**：`LongMemEval` 評価（`Mem0` / `Letta` 系ベースライン比較）+ Streamlit 可視化 UI
+- [x] **Step 2a**：Gemini/OpenAI 互換メモリ抽出器 + Streamlit リアルタイム比較インスペクタ UI
+- [ ] **Step 2b**：`LongMemEval` 評価（`Mem0` / `Letta` 系ベースライン比較）
 - [ ] **Step 3**：`AppWorld` Docker 環境統合 + 軽量 `UserSimulator`
 - [ ] **Step 4**：`verl-agent` + `SGLang` による `Qwen3.5-4B` 2段階カスケード RLVR

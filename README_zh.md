@@ -77,6 +77,10 @@ pytest -v
 # 4. 运行双语记忆演化与边界拦截演示
 python examples/demo_memory_evolution.py --lang zh
 python examples/demo_memory_evolution.py --lang en
+
+# 5. 启动左右对照版 Streamlit 实时记忆透视台
+pip install -e ".[inspector]"
+streamlit run app/inspector.py
 ```
 
 ---
@@ -85,10 +89,13 @@ python examples/demo_memory_evolution.py --lang en
 
 ```text
 PersonaMem-RL/
+├── app/
+│   └── inspector.py       # 左右对照版 Streamlit 实时记忆演化透视台
 ├── src/personamem_rl/
 │   ├── memory/            # 记忆数据结构、时序覆写器与无冲突检索器
-│   └── boundary/          # 三态主动追问与高危操作拦截护栏
-├── tests/                 # 覆盖记忆覆写、TTL 衰减、预算裁剪与三态路由的单元测试
+│   ├── boundary/          # 三态主动追问与高危操作拦截护栏
+│   └── llm/               # 兼容 Gemini/DeepSeek/Qwen 的抽取器与基线对照
+├── tests/                 # 覆盖记忆覆写、LLM 解析、TTL 衰减与三态路由的单元测试
 ├── examples/              # 支持 --lang en / zh 的交互式命令行演示
 ├── LICENSE
 ├── pyproject.toml
@@ -104,6 +111,7 @@ PersonaMem-RL/
 
 - [x] **Step 1**：时序演化记忆引擎（`ADD / OVERWRITE / DECAY / ARCHIVE`）、无冲突检索与单元测试
 - [x] **Step 1.5**：三态主动边界路由器（`EXECUTE / ASK_CLARIFY / CONFIRM_GUARD`）与双语本地化支持
-- [ ] **Step 2**：接入 `LongMemEval`（对标 `Mem0` / `Letta` 风格基线对比）+ Streamlit 记忆演化透视界面
+- [x] **Step 2a**：兼容 Gemini/OpenAI 的自动记忆抽取器 + 左右对照版 Streamlit 实时透视界面
+- [ ] **Step 2b**：接入 `LongMemEval`（对标 `Mem0` / `Letta` 风格基线对比）批量评测脚本
 - [ ] **Step 3**：Docker 容器化接入 `AppWorld` 多应用沙箱 + 轻量 `UserSimulator`
 - [ ] **Step 4**：基于 `verl-agent` + `SGLang` 的 `Qwen3.5-4B` 两阶段级联 RLVR 训练闭环
