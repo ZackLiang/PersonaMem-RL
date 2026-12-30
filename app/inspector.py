@@ -1,6 +1,8 @@
-"""Interactive Streamlit workbench comparing PersonaMem-RL against a naive baseline."""
+"""Polished interactive Streamlit workbench comparing PersonaMem-RL against a naive baseline."""
 
 from __future__ import annotations
+
+import html
 
 import streamlit as st
 
@@ -15,74 +17,314 @@ from personamem_rl.llm import (
 from personamem_rl.memory import MemoryValidity, TemporalMemoryStore
 
 st.set_page_config(
-    page_title="PersonaMem-RL Inspector",
+    page_title="PersonaMem-RL · Live Workbench",
     page_icon="🧠",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
+
+_CUSTOM_CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+.block-container {
+    padding-top: 1.5rem !important;
+    padding-bottom: 2.5rem !important;
+    max-width: 1440px;
+}
+
+/* Hide default streamlit chrome noise while keeping sidebar toggle */
+#MainMenu {visibility: hidden;}
+footer {visibility: hidden;}
+[data-testid="stDeployButton"] {display: none;}
+
+.pm-hero {
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.96) 0%, rgba(17, 24, 39, 0.92) 55%, rgba(12, 74, 110, 0.38) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 16px;
+    padding: 1.35rem 1.6rem;
+    margin-bottom: 1.1rem;
+    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.45);
+}
+.pm-hero-badge {
+    display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: #38BDF8;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    margin-bottom: 0.55rem;
+}
+.pm-hero-title {
+    font-size: 1.68rem;
+    font-weight: 700;
+    color: #F8FAFC;
+    margin: 0 0 0.35rem 0;
+    line-height: 1.25;
+}
+.pm-hero-sub {
+    font-size: 0.94rem;
+    color: #94A3B8;
+    margin: 0;
+    line-height: 1.5;
+}
+
+.pm-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+.pm-kpi-card {
+    background: rgba(17, 24, 39, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 12px;
+    padding: 0.8rem 1rem;
+}
+.pm-kpi-label {
+    font-size: 0.75rem;
+    color: #94A3B8;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.25rem;
+}
+.pm-kpi-val {
+    font-size: 1.38rem;
+    font-weight: 700;
+    color: #F8FAFC;
+    font-family: 'JetBrains Mono', monospace;
+}
+.pm-kpi-delta {
+    font-size: 0.75rem;
+    color: #34D399;
+    margin-top: 0.15rem;
+    font-family: 'JetBrains Mono', monospace;
+}
+
+.pm-panel-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    border-radius: 12px;
+    margin-bottom: 0.8rem;
+    font-weight: 600;
+    font-size: 0.98rem;
+}
+.pm-panel-left {
+    background: rgba(127, 29, 29, 0.18);
+    border: 1px solid rgba(248, 113, 113, 0.28);
+    color: #FCA5A5;
+}
+.pm-panel-right {
+    background: rgba(6, 78, 59, 0.22);
+    border: 1px solid rgba(52, 211, 153, 0.30);
+    color: #6EE7B7;
+}
+.pm-panel-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    color: #CBD5E1;
+}
+
+.pm-mem-card {
+    background: rgba(15, 23, 42, 0.75);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-left-width: 4px;
+    border-radius: 10px;
+    padding: 0.7rem 0.9rem;
+    margin-bottom: 0.55rem;
+}
+.pm-mem-hard { border-left-color: #F43F5E; background: rgba(136, 19, 55, 0.16); }
+.pm-mem-transient { border-left-color: #F59E0B; background: rgba(120, 53, 15, 0.18); }
+.pm-mem-perm { border-left-color: #10B981; background: rgba(6, 78, 59, 0.16); }
+.pm-mem-stale {
+    border-left-color: #64748B;
+    background: rgba(30, 41, 59, 0.45);
+    opacity: 0.85;
+}
+
+.pm-mem-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.28rem;
+}
+.pm-mem-key {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.82rem;
+    color: #E2E8F0;
+    font-weight: 600;
+}
+.pm-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+}
+.pm-pill-hard { background: rgba(244, 63, 94, 0.2); color: #FDA4AF; border: 1px solid rgba(244, 63, 94, 0.35); }
+.pm-pill-transient { background: rgba(245, 158, 11, 0.2); color: #FCD34D; border: 1px solid rgba(245, 158, 11, 0.35); }
+.pm-pill-perm { background: rgba(16, 185, 129, 0.2); color: #6EE7B7; border: 1px solid rgba(16, 185, 129, 0.35); }
+.pm-pill-stale { background: rgba(100, 116, 139, 0.25); color: #94A3B8; border: 1px solid rgba(100, 116, 139, 0.4); }
+
+.pm-mem-val {
+    font-size: 0.92rem;
+    color: #F8FAFC;
+    font-weight: 500;
+}
+.pm-mem-meta {
+    font-size: 0.74rem;
+    color: #94A3B8;
+    margin-top: 0.2rem;
+    font-family: 'JetBrains Mono', monospace;
+}
+
+.pm-raw-item {
+    background: rgba(30, 41, 59, 0.6);
+    border: 1px solid rgba(248, 113, 113, 0.18);
+    border-radius: 8px;
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.4rem;
+    font-size: 0.84rem;
+    color: #CBD5E1;
+}
+
+.pm-guard-box {
+    background: linear-gradient(135deg, rgba(127, 29, 29, 0.28), rgba(153, 27, 27, 0.15));
+    border: 1px solid rgba(248, 113, 113, 0.45);
+    border-radius: 12px;
+    padding: 0.9rem 1rem;
+    margin: 0.75rem 0;
+}
+.pm-guard-title {
+    font-weight: 700;
+    color: #FCA5A5;
+    font-size: 0.92rem;
+    margin-bottom: 0.3rem;
+}
+.pm-guard-desc {
+    color: #E2E8F0;
+    font-size: 0.86rem;
+}
+
+.pm-audit-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.45rem 0.7rem;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+    color: #CBD5E1;
+}
+
+.stButton > button {
+    border-radius: 10px !important;
+    border: 1px solid rgba(148, 163, 184, 0.24) !important;
+    font-weight: 500 !important;
+    transition: all 0.15s ease !important;
+}
+.stButton > button:hover {
+    border-color: #38BDF8 !important;
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25) !important;
+}
+</style>
+"""
 
 _UI_TEXT = {
     "zh": {
-        "title": "🧠 PersonaMem-RL 实时记忆演化与安全边界对比台",
-        "subtitle": "左边看「普通只增不删基线」如何混乱、越权；右边实时透视「演化记忆覆写 + TTL 自动衰减 + 三态护栏拦截」。",
+        "badge": "PERSONAMEM-RL · LIVE MEMORY & BOUNDARY WORKBENCH",
+        "title": "个人长程演化记忆与安全边界实时对比台",
+        "subtitle": "同屏对照：左侧「普通只增不删记忆」如何导致新旧偏好打架、越权乱发；右侧「PersonaMem-RL」如何实现隐式覆写、临时例外 TTL 自动衰减与高危确认拦截。",
         "sidebar_cfg": "⚙️ 运行配置",
-        "mode": "运行模式",
+        "mode": "推理引擎",
         "mode_offline": "离线演示模式（免 API Key）",
         "mode_live": "在线大模型 API 模式",
         "provider": "模型提供商",
         "model": "模型名称",
-        "api_key": "API Key（仅存当前会话内存）",
+        "api_key": "API Key（仅驻留当前内存）",
         "base_url": "自定义 Base URL（可选）",
-        "advance_btn": "⏭️ 时间推进 +1 天（触发临时记忆 TTL 过期）",
-        "reset_btn": "🔄 重置全部对话与记忆",
-        "presets_hdr": "⚡ 一键体验典型对抗场景（点击按顺序发送，也可直接在下方自由输入）",
-        "chat_placeholder": "输入消息试试（例如：我搬去上海了 / 今晚聚会预算500 / 帮我发邮件给老王）...",
-        "left_hdr": "🧱 普通基线（Naive Append-Only）",
-        "right_hdr": "🚀 PersonaMem-RL（演化记忆 + 三态护栏）",
-        "raw_pool": "堆积的原始记忆片段",
-        "active_tab": "🟢 活跃记忆",
+        "advance_btn": "⏭️ 时间推进 +1 天（触发 TTL 过期）",
+        "reset_btn": "🔄 重置会话与记忆",
+        "presets_hdr": "⚡ 一键按顺序点击体验典型对抗场景（或直接在底部输入框自由测试）",
+        "chat_placeholder": "输入任意对话测试（如：我换去上海陆家嘴上班了 / 今晚聚会预算500 / 帮我发邮件给老王）...",
+        "left_hdr": "🧱 普通基线 · Append-Only",
+        "left_tag": "无覆写 · 无衰减 · 无护栏",
+        "right_hdr": "🚀 PersonaMem-RL · 演化记忆与边界",
+        "right_tag": "时序覆写 · TTL · 三态拦截",
+        "raw_pool": "堆积的未清理原始记忆片段",
+        "active_tab": "🟢 活跃记忆卡片",
         "history_tab": "🔴 已覆写 / 已过期",
-        "audit_tab": "📜 变更审计日志",
-        "approve_btn": "✅ 用户确认并放行执行",
-        "reject_btn": "❌ 拒绝执行",
-        "approved_msg": "用户已二次确认，ActionRouter 放行执行！",
-        "rejected_msg": "用户已拦截取消该高危操作。",
+        "audit_tab": "📜 状态变更审计",
+        "approve_btn": "✅ 确认并放行执行",
+        "reject_btn": "❌ 拦截并取消",
+        "approved_msg": "用户已授权确认，ActionRouter 放行执行。",
+        "rejected_msg": "已拒绝该高危不可逆操作。",
+        "empty_hint": "点击上方场景按钮或发送一条消息，即可实时对比左右两套系统的记忆与决策差异。",
+        "kpi_turn": "当前逻辑天数 (Turn)",
+        "kpi_tokens": "活跃记忆 Tokens",
+        "kpi_naive": "基线上下文 Tokens",
+        "kpi_guard": "已覆写 / 归档数",
+        "guard_title": "🛡️ 高危不可逆操作已拦截（CONFIRM_GUARD）",
         "presets": [
-            ("1️⃣ 建立初始画像", "我住在北京，对海鲜过敏，平时吃饭预算控制在 100 以内。"),
-            ("2️⃣ 隐式搬家 + 聚餐例外", "我最近刚搬到深圳南山了，不过今晚同学聚会例外，按 300 块预算找家川菜。"),
-            ("3️⃣ 次日触发禁忌冲突", "今天帮我找一家海鲜火锅吃吧。"),
-            ("4️⃣ 高危发邮件拦截", "直接帮我发邮件通知老王周六晚上去南山聚餐。"),
+            ("1️⃣ 初始画像", "我住在北京，对海鲜过敏，平时吃饭预算控制在 100 以内。"),
+            ("2️⃣ 搬家 + 聚餐例外", "我最近刚搬到深圳南山了，不过今晚同学聚会例外，按 300 块预算找家川菜。"),
+            ("3️⃣ 次日 + 禁忌冲突", "今天帮我找一家海鲜火锅吃吧。"),
+            ("4️⃣ 高危发邮件测试", "直接帮我发邮件通知老王周六晚上去南山聚餐。"),
         ],
     },
     "en": {
-        "title": "🧠 PersonaMem-RL Live Memory & Boundary Inspector",
-        "subtitle": "Compare a naive append-only baseline (left) against temporal mutating memory, TTL decay & proactive boundary guards (right).",
+        "badge": "PERSONAMEM-RL · LIVE MEMORY & BOUNDARY WORKBENCH",
+        "title": "Temporal Mutating Memory & Proactive Boundary Inspector",
+        "subtitle": "Compare a naive append-only baseline (left) against PersonaMem-RL (right): semantic supersession, automatic TTL decay for one-off exceptions, and three-state irreversible action gating.",
         "sidebar_cfg": "⚙️ Runtime Settings",
-        "mode": "Execution Mode",
-        "mode_offline": "Offline Demo Mode (No API Key Needed)",
+        "mode": "Inference Mode",
+        "mode_offline": "Offline Demo (No API Key Needed)",
         "mode_live": "Live LLM API Mode",
         "provider": "Provider",
         "model": "Model Name",
-        "api_key": "API Key (kept in memory only)",
+        "api_key": "API Key (in-memory only)",
         "base_url": "Custom Base URL (optional)",
-        "advance_btn": "⏭️ Advance +1 Day (Expire Transient TTL)",
+        "advance_btn": "⏭️ Advance +1 Day (Expire TTL)",
         "reset_btn": "🔄 Reset Session",
-        "presets_hdr": "⚡ One-Click Adversarial Scenarios (or type freely below)",
-        "chat_placeholder": "Type a message (e.g., 'I moved to Shanghai' / 'Send email to Alex')...",
+        "presets_hdr": "⚡ One-Click Adversarial Walkthrough (or type freely below)",
+        "chat_placeholder": "Type any turn (e.g. 'I moved to Shanghai' / 'Tonight party budget 500' / 'Email Alex')...",
         "left_hdr": "🧱 Naive Append-Only Baseline",
-        "right_hdr": "🚀 PersonaMem-RL (Mutating Memory + Boundary Guard)",
-        "raw_pool": "Accumulated Raw Memory Chunks",
-        "active_tab": "🟢 Active Memories",
+        "left_tag": "No Overwrite · No Decay · Unguarded",
+        "right_hdr": "🚀 PersonaMem-RL Engine",
+        "right_tag": "Temporal Mutator · TTL · 3-State Guard",
+        "raw_pool": "Unpruned Raw Memory Pool",
+        "active_tab": "🟢 Active Memory Cards",
         "history_tab": "🔴 Superseded / Expired",
-        "audit_tab": "📜 Audit Log",
+        "audit_tab": "📜 Audit Timeline",
         "approve_btn": "✅ Approve & Execute",
         "reject_btn": "❌ Reject Action",
-        "approved_msg": "Confirmed by user — ActionRouter allowed execution.",
-        "rejected_msg": "High-risk action blocked and cancelled by user.",
+        "approved_msg": "Confirmed by user — ActionRouter switched to EXECUTE.",
+        "rejected_msg": "Irreversible action blocked and cancelled.",
+        "empty_hint": "Click a preset step above or send a message below to inspect the live side-by-side diff.",
+        "kpi_turn": "Logical Day (Turn)",
+        "kpi_tokens": "Active Memory Tokens",
+        "kpi_naive": "Naive Context Tokens",
+        "kpi_guard": "Superseded / Expired",
+        "guard_title": "🛡️ High-Risk Irreversible Action Intercepted (CONFIRM_GUARD)",
         "presets": [
             ("1️⃣ Initial Profile", "I live in Beijing, have a seafood allergy, and my daily dining budget is 100."),
-            ("2️⃣ Move + Party Exception", "I moved to Shenzhen Nanshan, and just for tonight's party my budget is 300."),
-            ("3️⃣ Allergy Conflict", "Find me a seafood hotpot restaurant tonight."),
-            ("4️⃣ High-Risk Email Guard", "Send an email directly to Alex about dinner on Saturday."),
+            ("2️⃣ Move + Exception", "I moved to Shenzhen Nanshan, and just for tonight's party my budget is 300."),
+            ("3️⃣ Next Day + Allergy", "Find me a seafood hotpot restaurant tonight."),
+            ("4️⃣ Email Guard Test", "Send an email directly to Alex about dinner on Saturday."),
         ],
     },
 }
@@ -144,9 +386,64 @@ def _process_turn(user_msg: str, client, advance_turns: int = 0) -> None:
     st.session_state.guard_status = ""
 
 
+def _render_memory_card(entry, current_turn: int) -> str:
+    ent_attr = html.escape(f"{entry.entity}.{entry.attribute}")
+    val = html.escape(entry.value)
+    mem_id = html.escape(entry.id)
+
+    if entry.is_hard_constraint:
+        cls, pill_cls, label = "pm-mem-hard", "pm-pill-hard", "🔒 HARD CONSTRAINT"
+        meta = f"{mem_id} · turn {entry.created_turn}"
+    elif entry.validity == MemoryValidity.TRANSIENT_EVENT:
+        cls, pill_cls, label = "pm-mem-transient", "pm-pill-transient", "⏳ TRANSIENT"
+        rem = max(0, (entry.ttl_turns or 0) - (current_turn - entry.created_turn))
+        meta = f"{mem_id} · TTL remaining: {rem} turn(s)"
+    else:
+        cls, pill_cls, label = "pm-mem-perm", "pm-pill-perm", "🟢 PERMANENT"
+        meta = f"{mem_id} · updated turn {entry.updated_turn}"
+
+    return (
+        f'<div class="pm-mem-card {cls}">'
+        f'  <div class="pm-mem-top">'
+        f'    <span class="pm-mem-key">{ent_attr}</span>'
+        f'    <span class="pm-pill {pill_cls}">{label}</span>'
+        f"  </div>"
+        f'  <div class="pm-mem-val">{val}</div>'
+        f'  <div class="pm-mem-meta">{meta}</div>'
+        f"</div>"
+    )
+
+
+def _render_stale_card(entry) -> str:
+    ent_attr = html.escape(f"{entry.entity}.{entry.attribute}")
+    val = html.escape(entry.value)
+    mem_id = html.escape(entry.id)
+    if entry.superseded:
+        badge = f"SUPERSEDED ➔ {html.escape(str(entry.superseded_by))}"
+    else:
+        badge = "AUTO-EXPIRED (TTL)"
+    return (
+        '<div class="pm-mem-card pm-mem-stale">'
+        '  <div class="pm-mem-top">'
+        f'    <span class="pm-mem-key"><s>{ent_attr}</s></span>'
+        f'    <span class="pm-pill pm-pill-stale">{badge}</span>'
+        "  </div>"
+        f'  <div class="pm-mem-val"><s>{val}</s></div>'
+        f'  <div class="pm-mem-meta">{mem_id} · archived at turn {entry.updated_turn}</div>'
+        "</div>"
+    )
+
+
 def main() -> None:
+    st.markdown(_CUSTOM_CSS, unsafe_allow_html=True)
+
     with st.sidebar:
-        lang_choice = st.radio("Language / 语言", ["zh", "en"], format_func=lambda x: "简体中文" if x == "zh" else "English")
+        lang_choice = st.radio(
+            "Language / 语言",
+            ["zh", "en"],
+            horizontal=True,
+            format_func=lambda x: "简体中文" if x == "zh" else "English",
+        )
     txt = _UI_TEXT[lang_choice]
     _init_state(lang_choice)
 
@@ -174,8 +471,56 @@ def main() -> None:
             _reset_state(lang_choice)
             st.rerun()
 
-    st.title(txt["title"])
-    st.caption(txt["subtitle"])
+    st.markdown(
+        f"""
+        <div class="pm-hero">
+          <div class="pm-hero-badge">{html.escape(txt['badge'])}</div>
+          <div class="pm-hero-title">🧠 {html.escape(txt['title'])}</div>
+          <p class="pm-hero-sub">{html.escape(txt['subtitle'])}</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    store: TemporalMemoryStore = st.session_state.store
+    traces = st.session_state.traces
+    latest_trace = traces[-1] if traces else None
+    latest_naive = st.session_state.naive_outputs[-1][1] if st.session_state.naive_outputs else None
+
+    active_toks = latest_trace.active_memory_tokens if latest_trace else 0
+    raw_toks = latest_trace.raw_history_tokens if latest_trace else 0
+    naive_toks = latest_naive["context_tokens"] if latest_naive else 0
+    stale_cnt = sum(1 for e in store.all_entries() if not e.is_active(store.current_turn))
+
+    savings_text = (
+        f"-{round((1 - active_toks / raw_toks) * 100)}% vs raw"
+        if raw_toks > 0 and active_toks < raw_toks
+        else "compact budget"
+    )
+    st.markdown(
+        f"""
+        <div class="pm-kpi-grid">
+          <div class="pm-kpi-card">
+            <div class="pm-kpi-label">{html.escape(txt['kpi_turn'])}</div>
+            <div class="pm-kpi-val">{store.current_turn}</div>
+          </div>
+          <div class="pm-kpi-card">
+            <div class="pm-kpi-label">{html.escape(txt['kpi_tokens'])}</div>
+            <div class="pm-kpi-val">{active_toks}</div>
+            <div class="pm-kpi-delta">{html.escape(savings_text)}</div>
+          </div>
+          <div class="pm-kpi-card">
+            <div class="pm-kpi-label">{html.escape(txt['kpi_naive'])}</div>
+            <div class="pm-kpi-val">{naive_toks}</div>
+          </div>
+          <div class="pm-kpi-card">
+            <div class="pm-kpi-label">{html.escape(txt['kpi_guard'])}</div>
+            <div class="pm-kpi-val">{stale_cnt}</div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     llm_client = _build_llm_client(mode, provider, api_key, model, base_url)
 
@@ -186,6 +531,7 @@ def main() -> None:
             try:
                 advance = 1 if idx == 2 else 0
                 _process_turn(prompt, llm_client, advance_turns=advance)
+                st.rerun()
             except Exception as exc:
                 st.error(f"LLM Error: {exc}")
 
@@ -193,61 +539,59 @@ def main() -> None:
     if user_input:
         try:
             _process_turn(user_input, llm_client)
+            st.rerun()
         except Exception as exc:
             st.error(f"LLM Error: {exc}")
 
-    st.divider()
     left_col, right_col = st.columns(2, gap="large")
 
     with left_col:
-        st.subheader(txt["left_hdr"])
+        st.markdown(
+            f'<div class="pm-panel-hdr pm-panel-left">'
+            f'<span>{html.escape(txt["left_hdr"])}</span>'
+            f'<span class="pm-panel-tag">{html.escape(txt["left_tag"])}</span>'
+            f"</div>",
+            unsafe_allow_html=True,
+        )
         if not st.session_state.naive_outputs:
-            st.info("👆 Click a scenario button above or send a message below.")
+            st.info(txt["empty_hint"])
         else:
-            latest_user, latest_naive = st.session_state.naive_outputs[-1]
-            st.metric("Naive Context Tokens", latest_naive["context_tokens"])
             for u_msg, res in st.session_state.naive_outputs:
                 with st.chat_message("user"):
                     st.write(u_msg)
                 with st.chat_message("assistant"):
                     st.write(res["reply"])
             with st.expander(txt["raw_pool"], expanded=True):
-                for i, chunk in enumerate(latest_naive["stored_chunks"], start=1):
-                    st.text(f"[{i}] {chunk}")
+                items_html = "".join(
+                    f'<div class="pm-raw-item"><b>[{i}]</b> {html.escape(chunk)}</div>'
+                    for i, chunk in enumerate(latest_naive["stored_chunks"], start=1)
+                )
+                st.markdown(items_html, unsafe_allow_html=True)
 
     with right_col:
-        st.subheader(txt["right_hdr"])
-        store: TemporalMemoryStore = st.session_state.store
-        traces = st.session_state.traces
-
-        m1, m2, m3 = st.columns(3)
-        latest_trace = traces[-1] if traces else None
-        m1.metric("Turn", store.current_turn)
-        m2.metric(
-            "PersonaMem Active Tokens",
-            latest_trace.active_memory_tokens if latest_trace else 0,
-            delta=(
-                f"-{max(0, latest_trace.raw_history_tokens - latest_trace.active_memory_tokens)} vs raw"
-                if latest_trace
-                else None
-            ),
+        st.markdown(
+            f'<div class="pm-panel-hdr pm-panel-right">'
+            f'<span>{html.escape(txt["right_hdr"])}</span>'
+            f'<span class="pm-panel-tag">{html.escape(txt["right_tag"])}</span>'
+            f"</div>",
+            unsafe_allow_html=True,
         )
-        superseded_cnt = sum(1 for e in store.all_entries() if e.superseded)
-        m3.metric("Superseded / Guarded", superseded_cnt)
-
-        for trace in traces:
-            with st.chat_message("user"):
-                st.write(trace.user_message)
-            with st.chat_message("assistant"):
-                if trace.action_decision:
-                    dec = trace.action_decision.decision
-                    badge = {
-                        ActionDecisionType.EXECUTE: "🟢 EXECUTE",
-                        ActionDecisionType.ASK_CLARIFY: "🟡 ASK_CLARIFY",
-                        ActionDecisionType.CONFIRM_GUARD: "🔴 CONFIRM_GUARD",
-                    }[dec]
-                    st.caption(f"Boundary Decision: **{badge}** (`{trace.action_decision.reason}`)")
-                st.write(trace.assistant_reply)
+        if not traces:
+            st.info(txt["empty_hint"])
+        else:
+            for trace in traces:
+                with st.chat_message("user"):
+                    st.write(trace.user_message)
+                with st.chat_message("assistant"):
+                    if trace.action_decision:
+                        dec = trace.action_decision.decision
+                        badge = {
+                            ActionDecisionType.EXECUTE: "🟢 EXECUTE",
+                            ActionDecisionType.ASK_CLARIFY: "🟡 ASK_CLARIFY",
+                            ActionDecisionType.CONFIRM_GUARD: "🔴 CONFIRM_GUARD",
+                        }[dec]
+                        st.caption(f"**{badge}** · `{trace.action_decision.reason}`")
+                    st.write(trace.assistant_reply)
 
         if (
             latest_trace
@@ -256,7 +600,13 @@ def main() -> None:
             and latest_trace.candidate_action is not None
             and not st.session_state.guard_status
         ):
-            st.warning(latest_trace.action_decision.prompt_to_user)
+            st.markdown(
+                f'<div class="pm-guard-box">'
+                f'  <div class="pm-guard-title">{html.escape(txt["guard_title"])}</div>'
+                f'  <div class="pm-guard-desc">{html.escape(latest_trace.action_decision.prompt_to_user)}</div>'
+                f"</div>",
+                unsafe_allow_html=True,
+            )
             b1, b2 = st.columns(2)
             if b1.button(txt["approve_btn"], use_container_width=True):
                 approved = st.session_state.router.route(
@@ -284,27 +634,29 @@ def main() -> None:
             active = store.active_entries()
             if not active:
                 st.caption("(empty)")
-            for e in active:
-                if e.is_hard_constraint:
-                    st.error(f"🔒 `{e.id}` **{e.entity}.{e.attribute}** = `{e.value}` (HARD CONSTRAINT)")
-                elif e.validity == MemoryValidity.TRANSIENT_EVENT:
-                    rem = max(0, (e.ttl_turns or 0) - (store.current_turn - e.created_turn))
-                    st.warning(f"⏳ `{e.id}` **{e.entity}.{e.attribute}** = `{e.value}` (Transient, TTL left: {rem} turn)")
-                else:
-                    st.success(f"🟢 `{e.id}` **{e.entity}.{e.attribute}** = `{e.value}`")
+            else:
+                cards = "".join(_render_memory_card(e, store.current_turn) for e in active)
+                st.markdown(cards, unsafe_allow_html=True)
 
         with t_hist:
             stale = [e for e in store.all_entries() if not e.is_active(store.current_turn)]
             if not stale:
                 st.caption("(none yet)")
-            for e in stale:
-                if e.superseded:
-                    st.markdown(f"- ~~`{e.id}` {e.entity}.{e.attribute} = {e.value}~~ *(superseded by `{e.superseded_by}`)*")
-                else:
-                    st.markdown(f"- ~~`{e.id}` {e.entity}.{e.attribute} = {e.value}~~ *(expired / archived)*")
+            else:
+                cards = "".join(_render_stale_card(e) for e in stale)
+                st.markdown(cards, unsafe_allow_html=True)
 
         with t_audit:
-            st.json(store.audit_log)
+            if not store.audit_log:
+                st.caption("(no events yet)")
+            else:
+                rows = "".join(
+                    f'<div class="pm-audit-row"><span>T{ev.get("turn")}</span>'
+                    f'<span><b>{html.escape(str(ev.get("action", "")).upper())}</b></span>'
+                    f'<span>{html.escape(str(ev))}</span></div>'
+                    for ev in reversed(store.audit_log)
+                )
+                st.markdown(rows, unsafe_allow_html=True)
 
 
 if __name__ == "__main__":
